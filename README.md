@@ -50,3 +50,8 @@ Frontend: Vercel с **Root Directory** `frontend`, framework Vite, command `npm 
 - Uklon: previous scenario unchanged. MyTaxi: no confirmed public passenger rates.
 - Enter prices seen personally in the apps for the same route and class. Prices stay in React state only; reset on route change or recalculation. Lowest entered price is highlighted separately from modeled estimates.
 - No accounts or database required. The GitHub repository is public at present; personal mode is not authentication. Keep deployment protected before personal use. Route coordinates are sent to the routing service when comparing. 
+
+## Personal mode reliability
+- Tariff dates are evaluated in Tashkent local time. Yandex source points to the explicit Start tariff page; the 01.12.2026 boundary is conservative. No stale snapshot is used after expiration.
+- Uklon class selector supports Lite, Standard, Comfort, Business. Yandex remains Start; compare observed prices only for comparable classes.
+- Local Vite proxy sends /api to 127.0.0.1:8000. Optional VITE_API_BASE can override for a separate API; configure explicit CORS_ORIGINS accordingly. Production rewrite still uses the previous API project and must be verified before deployment. No automatic scraping or partner API requests are enabled by default.

@@ -14,10 +14,10 @@ const places:Point[] = [
  {lat:41.3261,lon:69.2280,label:"Чорсу"},
  {lat:41.3388,lon:69.2852,label:"Юнусабад"}
 ];
-const base="";
+const base=(import.meta.env.VITE_API_BASE || "").replace(/\/+$/, "");
 async function request<T>(path:string,init?:RequestInit):Promise<T>{
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),12000);
+ const timer=setTimeout(()=>controller.abort(),25000);
  let response:Response;
  try{response=await fetch(base+path,{...init,signal:controller.signal});}
  catch{throw new Error("Не удалось связаться с сервером. Проверьте интернет.");}
@@ -49,9 +49,10 @@ function App(){
  const [busy,setBusy]=React.useState(false);
  const [error,setError]=React.useState("");
  const [lang,setLang]=React.useState<"ru"|"uz">("ru");
+ const [uklonTariff,setUklonTariff]=React.useState<"lite"|"standard"|"comfort"|"business">("lite");
  const [observed,setObserved]=React.useState<Record<string,string>>({});
  const routeVersion=React.useRef(0);
- React.useLayoutEffect(()=>{routeVersion.current++;setRoute(null);setObserved({});},[a,b]);
+ React.useLayoutEffect(()=>{routeVersion.current++;setRoute(null);setObserved({});},[a,b,uklonTariff]);
  const observedPrices=Object.entries(observed).filter(([,v])=>/^\d{1,8}$/.test(v)&&Number(v)>0).map(([id,v])=>({id,price:Number(v)}));
  const lowest=observedPrices.length>1?Math.min(...observedPrices.map(p=>p.price)):null;
  const labels=lang==="ru"?{
@@ -61,7 +62,7 @@ function App(){
  };
  function select(p:Point){target==="a"?setA(p):setB(p);setRoute(null);setEditing(false);setResults([]);}
  async function find(){if(search.trim().length<3)return;setBusy(true);setError("");try{const data=await request<{results:Point[]}>(`/api/places?q=${encodeURIComponent(search.trim())}`);setResults(data.results);if(!data.results.length)setError("Адрес не найден");}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
- async function compare(){if(!a||!b)return;if(Math.hypot(a.lat-b.lat,a.lon-b.lon)<0.00015){setRoute(null);setError(lang==="ru"?"Точки А и Б совпадают. Выберите разные адреса.":"A va B nuqtalari bir xil. Boshqa manzilni tanlang.");return;}const version=routeVersion.current;setObserved({});setBusy(true);setError("");try{const result=await request<Route>("/api/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({from:a,to:b})});if(version===routeVersion.current)setRoute(result);}catch{if(version!==routeVersion.current)return;setRoute(fallbackRoute(a,b));setError(lang==="ru"?"Сервис маршрутов временно недоступен. Можно открыть такси, но расстояние и время не рассчитаны.":"Yo‘nalish xizmati vaqtincha ishlamayapti. Taksi ilovasini ochishingiz mumkin, ammo masofa va vaqt hisoblanmadi.");}finally{setBusy(false);}}
+ async function compare(){if(!a||!b)return;if(Math.hypot(a.lat-b.lat,a.lon-b.lon)<0.00015){setRoute(null);setError(lang==="ru"?"Точки А и Б совпадают. Выберите разные адреса.":"A va B nuqtalari bir xil. Boshqa manzilni tanlang.");return;}const version=routeVersion.current;setObserved({});setBusy(true);setError("");try{const result=await request<Route>("/api/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({from:a,to:b,uklon_tariff:uklonTariff})});if(version===routeVersion.current)setRoute(result);}catch{if(version!==routeVersion.current)return;setRoute(fallbackRoute(a,b));setError(lang==="ru"?"Сервис маршрутов временно недоступен. Можно открыть такси, но расстояние и время не рассчитаны.":"Yo‘nalish xizmati vaqtincha ishlamayapti. Taksi ilovasini ochishingiz mumkin, ammo masofa va vaqt hisoblanmadi.");}finally{setBusy(false);}}
  function locate(){navigator.geolocation?.getCurrentPosition(p=>{setA({lat:p.coords.latitude,lon:p.coords.longitude,label:lang==="ru"?"Моё местоположение":"Mening joylashuvim"});setRoute(null);},()=>setError("Нет доступа к геолокации"),{enableHighAccuracy:true,timeout:10000});}
  return <div className="app">
  <header><div className="logo"><span>🚕</span> TaxiCompare <b>UZ</b></div><div className="header-right"><span>📍 Tashkent</span><button onClick={()=>setLang(lang==="ru"?"uz":"ru")}>{lang==="ru"?"UZ":"RU"}</button></div></header>
@@ -73,7 +74,7 @@ function App(){
  </div>
  {editing&&<div className="search"><div className="search-input"><input value={search} placeholder={labels.search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>e.key==="Enter"&&find()}/><button onClick={find}>⌕</button><button onClick={()=>setEditing(false)}>✕</button></div><div className="suggestions">{results.concat(places).map((p,i)=><button key={i} onClick={()=>select(p)}>📍 {p.label}</button>)}</div></div>}
  <div className="tools"><button onClick={locate}>⌖ {labels.locate}</button><button onClick={()=>setTarget(target==="a"?"b":"a")}>📍 {target==="a"?"A":"B"}</button></div>
- <button className="main-button" disabled={!a||!b||busy} onClick={compare}>{busy?"Загрузка…":route?labels.refresh:labels.compare} →</button>
+ <label htmlFor="uklon-tariff">{lang==="ru"?"Тариф Uklon":"Uklon tarifi"}</label><select id="uklon-tariff" disabled={busy} value={uklonTariff} onChange={e=>setUklonTariff(e.target.value as typeof uklonTariff)}>{(["lite","standard","comfort","business"] as const).map(c=><option key={c} value={c}>{c[0].toUpperCase()+c.slice(1)}</option>)}</select><button className="main-button" disabled={!a||!b||busy} onClick={compare}>{busy?"Загрузка…":route?labels.refresh:labels.compare} →</button>
  {error&&<p className="error" role="alert">{error}</p>}
  {route&&<div className="comparison"><div className="summary"><small>МАРШРУТ</small><h2>{route.offline || route.distance_km==null || route.duration_min==null ? (lang==="ru"?"Расстояние пока недоступно":"Masofa hozircha mavjud emas") : `${route.distance_km.toFixed(1)} км · ~${Math.round(route.duration_min)} мин`}</h2></div>
  {route.quotes.map(q=><article key={q.id}><div className="operator"><span className="operator-icon">{q.name[0]}</span><div><strong>{q.name}</strong><small>{q.price==null?labels.noPrice:"≈ "+new Intl.NumberFormat(lang==="ru"?"ru-RU":"uz-UZ").format(q.price)+(lang==="ru"?" сум":" so‘m")}</small>{q.price!=null&&<><small>{q.tariff} · {q.type==="operator_quote"?(lang==="ru"?"Прогноз оператора":"Operator prognozi"):(lang==="ru"?"Условный городской расчёт":"Shartli shahar hisobi")}</small>{q.eta!=null&&<small>{lang==="ru"?"Подача":"Yetib kelish"}: ~{q.eta} {lang==="ru"?"мин":"daq"}</small>}{q.type==="estimate"&&<small>{lang==="ru"?"Расчёт по базовым ставкам без спроса, ожидания и скидок. Не цена заказа.":"Asosiy tarif bo‘yicha hisob; talab, kutish va chegirmalarsiz. Buyurtma narxi emas."} {q.checkedDate}</small>}{q.type==="operator_quote"&&<small>{lang==="ru"?"Цена может отличаться в зависимости от спроса и наличия машин.":"Narx talab va bo‘sh mashinalarga qarab farq qilishi mumkin."}</small>}{q.source&&<small><a href={q.source} target="_blank" rel="noopener noreferrer">{lang==="ru"?"Источник":"Manba"}</a></small>}</>}</div></div><a href={q.url} target="_blank" rel="noopener noreferrer">{q.routePrefilled?labels.openRoute:labels.open} ↗</a>{!q.routePrefilled&&<small>{labels.manual}</small>}<div className="personal-price"><label htmlFor={"observed-"+q.id}>{lang==="ru"?"Цена из приложения (сум)":"Ilovadagi narx (so‘m)"}</label><input id={"observed-"+q.id} inputMode="numeric" autoComplete="off" maxLength={8} value={observed[q.id]||""} onChange={e=>setObserved(prev=>({...prev,[q.id]:e.target.value.replace(/[^0-9]/g,"")}))} placeholder={lang==="ru"?"Ввести цену":"Narxni kiriting"}/>{lowest!==null&&observedPrices.some(p=>p.id===q.id&&p.price===lowest)&&<small className="personal-best">{lang==="ru"?"Самая низкая из введённых цен":"Kiritilgan eng past narx"}</small>}</div></article>)}

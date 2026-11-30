@@ -1,6 +1,7 @@
 from __future__ import annotations
 import asyncio, os, time
 from urllib.parse import urlencode
+from typing import Literal
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,7 +10,7 @@ from backend.providers import uklon_scenario, yandex_quote, yandex_public_scenar
 
 app = FastAPI(title="TaxiCompare UZ API", version="0.1.0")
 origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_origin_regex=r"https://[a-zA-Z0-9-]+\\.vercel\\.app", allow_methods=["GET","POST"], allow_headers=["Content-Type"])
+app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET","POST"], allow_headers=["Content-Type"])
 
 class Point(BaseModel):
     lat: float = Field(ge=-90, le=90)
@@ -19,6 +20,7 @@ class Point(BaseModel):
 class RouteRequest(BaseModel):
     from_: Point = Field(alias="from")
     to: Point
+    uklon_tariff: Literal["lite", "standard", "comfort", "business"] = "lite"
     model_config = {"populate_by_name":True}
 
 _lock = asyncio.Lock()
@@ -48,6 +50,8 @@ async def places(q: str):
                 r=await client.get("https://nominatim.openstreetmap.org/search",params={"q":q+", Ташкент, Узбекистан","format":"json","limit":6,"viewbox":"69.05,41.45,69.55,41.15","bounded":1})
                 r.raise_for_status()
                 points=[{"lat":float(x["lat"]),"lon":float(x["lon"]),"label":x["display_name"].split(",")[0]} for x in r.json()]
+                if len(_cache) >= 256:
+                    _cache.pop(next(iter(_cache)))
                 _cache[key]=(time.monotonic(),points)
                 return {"results":points}
         except httpx.HTTPError:
@@ -69,7 +73,7 @@ async def compare(payload: RouteRequest):
     ]
     url=f"https://router.project-osrm.org/route/v1/driving/{a.lon},{a.lat};{b.lon},{b.lat}"
     try:
-        async with httpx.AsyncClient(timeout=13) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
             r=await client.get(url,params={"overview":"full","geometries":"geojson"})
             r.raise_for_status()
             result=r.json()
@@ -80,7 +84,7 @@ async def compare(payload: RouteRequest):
         # Only show the simplified urban tariff scenario for routes within the prototype city bounds.
         city_route = all(69.05 <= p[0] <= 69.55 and 41.15 <= p[1] <= 41.45 for p in route["geometry"]["coordinates"])
         async def urban_quote():
-            return await uklon_scenario(distance) if city_route and distance > 0 else {}
+            return await uklon_scenario(distance, payload.uklon_tariff) if city_route and distance > 0 else {}
         async def yandex_or_public():
             quote = await yandex_quote(a,b)
             if quote or not city_route or distance <= 0 or route['duration'] <= 0:

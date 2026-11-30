@@ -4,7 +4,7 @@ import math
 import os
 import re
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from html.parser import HTMLParser
 import httpx
 
@@ -19,13 +19,26 @@ _retry_at = 0.0
 _lock = asyncio.Lock()
 
 
+def tashkent_today():
+    return datetime.now(timezone(timedelta(hours=5))).date()
+
+
 class PageText(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
+        self.ignored = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "template"):
+            self.ignored.add(tag)
+
+    def handle_endtag(self, tag):
+        self.ignored.discard(tag)
 
     def handle_data(self, data):
-        self.parts.append(data)
+        if not self.ignored:
+            self.parts.append(data)
 
 
 def parse_uklon(html):
@@ -49,14 +62,14 @@ def parse_uklon(html):
     if set(rates) != set(SNAPSHOT) or not effective:
         raise ValueError("Incomplete tariff page")
     day = datetime.strptime(effective[1], "%d.%m.%Y").date()
-    if day > datetime.now(timezone.utc).date():
+    if day > tashkent_today():
         raise ValueError("Future tariff")
     return rates, day
 
 
 async def uklon_rates():
     global _cache, _retry_at
-    today = datetime.now(timezone.utc).date()
+    today = tashkent_today()
     if os.getenv("UKLON_PUBLIC_FETCH_ENABLED") == "1":
         async with _lock:
             if time.monotonic() >= _retry_at:
@@ -73,7 +86,7 @@ async def uklon_rates():
                     _retry_at = time.monotonic() + 3600
                 except (httpx.HTTPError, ValueError):
                     pass
-    if _cache and (today - _cache[2]).days <= 1:
+    if _cache and 0 <= (today - _cache[2]).days <= 1:
         return _cache
     if 0 <= (today - VERIFIED_DATE).days <= 7:
         return SNAPSHOT, SNAPSHOT_DATE, VERIFIED_DATE
@@ -87,14 +100,16 @@ def scenario_price(distance_km, minimum, per_km):
     return math.ceil((minimum + distance_km * per_km) / 100) * 100
 
 
-async def uklon_scenario(distance_km):
+async def uklon_scenario(distance_km, tariff="lite"):
     result = await uklon_rates()
     if not result:
         return {}
     rates, effective, checked = result
-    minimum, per_km = rates["lite"]
+    if tariff not in rates:
+        return {}
+    minimum, per_km = rates[tariff]
     return {"price": scenario_price(distance_km, minimum, per_km),
-            "type": "estimate", "tariff": "Lite", "currency": "UZS",
+            "type": "estimate", "tariff": tariff.title(), "currency": "UZS",
             "source": UKLON_SOURCE, "effectiveDate": effective.isoformat(),
             "checkedDate": checked.isoformat(), "minimum": minimum, "perKm": per_km}
 
@@ -102,7 +117,10 @@ async def uklon_scenario(distance_km):
 def parse_yandex(data):
     if not isinstance(data, dict) or data.get("currency") != "UZS":
         return {}
-    for option in data.get("options") or []:
+    options = data.get("options")
+    if not isinstance(options, list):
+        return {}
+    for option in options:
         if not isinstance(option, dict) or option.get("class_name") != "econom":
             continue
         price, wait = option.get("price"), option.get("waiting_time")
@@ -132,7 +150,7 @@ async def yandex_quote(a, b):
         return {}
 
 
-YANDEX_TARIFF_SOURCE = "https://taxi.yandex.uz/ru_uz/tashkent/tariff/"
+YANDEX_TARIFF_SOURCE = "https://taxi.yandex.uz/ru_uz/tashkent/tariff/start"
 _yandex_cache = None
 _yandex_retry_at = 0.0
 _yandex_lock = asyncio.Lock()
@@ -155,7 +173,7 @@ def parse_yandex_tariff(html):
 
 async def yandex_rates():
     global _yandex_cache, _yandex_retry_at
-    today = datetime.now(timezone.utc).date()
+    today = tashkent_today()
     if os.getenv("YANDEX_PUBLIC_FETCH_ENABLED") == "1":
         async with _yandex_lock:
             if time.monotonic() >= _yandex_retry_at:

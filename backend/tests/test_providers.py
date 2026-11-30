@@ -48,3 +48,21 @@ def test_yandex_public_tariff():
     assert yandex_scenario_price(5, 10, rates) == 12300
     with pytest.raises(ValueError):
         parse_yandex_tariff("<html>Access denied</html>")
+
+
+def test_invalid_options_and_script():
+    assert parse_yandex({"currency":"UZS","options":42}) == {}
+    from backend.providers import parse_yandex_tariff
+    with pytest.raises(ValueError):
+        parse_yandex_tariff("<script>Минимальная стоимость (включено 3 мин и 1 км) — 4600 сум; Далее по городу — не более 1050 сум/км,не более 500 сум/мин; Тариф действителен до 01.12.2026</script>")
+
+
+def test_uklon_class_selection(monkeypatch):
+    from backend import providers
+    async def rates():
+        return providers.SNAPSHOT, date(2026,11,16), date(2026,11,30)
+    monkeypatch.setattr(providers,"uklon_rates",rates)
+    result = asyncio.run(providers.uklon_scenario(5,"comfort"))
+    assert result["price"] == 21000
+    assert result["tariff"] == "Comfort"
+    assert asyncio.run(providers.uklon_scenario(5,"unknown")) == {}
