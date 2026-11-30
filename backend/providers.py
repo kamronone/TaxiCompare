@@ -160,15 +160,20 @@ def parse_yandex_tariff(html):
     parser = PageText()
     parser.feed(html)
     text = " ".join(" ".join(parser.parts).split())
-    included = re.search(r"Минимальная стоимость\s*\(включено\s*(\d+)\s*мин\s*и\s*(\d+)\s*км\)\s*[—–-]\s*([\d ]+)\s*сум", text, re.I)
-    rates = re.search(r"Далее по городу\s*[—–-]\s*не более\s*([\d ]+)\s*сум/км\s*,\s*не более\s*([\d ]+)\s*сум/мин", text, re.I)
+    # Some public tariff pages omit included distance/time altogether.
+    # Never infer the included allowance from another tariff or old snapshot.
+    minimum = re.search(r"Минимальная стоимость\s*(?:\(включено\s*(\d+)\s*мин\s*и\s*(\d+)\s*км\))?\s*[—–-]\s*(?:не более\s*)?([\d ]+)\s*сум", text, re.I)
+    rates = re.search(r"Далее по городу\s*[—–-]\s*не более\s*([\d ]+)\s*сум\s*/\s*км\s*,\s*не более\s*([\d ]+)\s*сум\s*/\s*мин", text, re.I)
     expiry = re.search(r"Тариф действителен до\s*(\d{2}\.\d{2}\.\d{4})", text, re.I)
-    if not (included and rates and expiry):
+    if not (minimum and rates and expiry):
         raise ValueError("Unexpected Yandex tariff page")
-    values = tuple(int(s.replace(" ", "")) for s in (*included.groups(), *rates.groups()))
-    if not all(0 < v <= 1000000 for v in values):
+    minutes, km = (int(v) if v is not None else None for v in minimum.groups()[:2])
+    amounts = tuple(int(s.replace(" ", "")) for s in (minimum[3], *rates.groups()))
+    if not all(0 < v <= 1000000 for v in amounts):
         raise ValueError("Invalid rates")
-    return values, datetime.strptime(expiry[1], "%d.%m.%Y").date()
+    if any(v is not None and not 0 <= v <= 100 for v in (minutes, km)):
+        raise ValueError("Invalid included allowance")
+    return (minutes, km, *amounts), datetime.strptime(expiry[1], "%d.%m.%Y").date()
 
 
 async def yandex_rates():
@@ -193,8 +198,6 @@ async def yandex_rates():
                     pass
     if _yandex_cache and today < _yandex_cache[1] and 0 <= (today - _yandex_cache[2]).days <= 1:
         return _yandex_cache
-    if date(2026, 11, 30) <= today < date(2026, 12, 1):
-        return (3, 1, 4600, 1050, 500), date(2026, 12, 1), date(2026, 11, 30)
     return None
 
 
@@ -202,6 +205,8 @@ def yandex_scenario_price(distance, duration, rates):
     if not all(math.isfinite(v) and v > 0 for v in (distance, duration)):
         raise ValueError("Invalid route metrics")
     minutes, km, minimum, per_km, per_minute = rates
+    if minutes is None or km is None:
+        raise ValueError("Included allowance unknown")
     return math.ceil((minimum + max(0, distance - km)*per_km +
                       max(0, duration - minutes)*per_minute) / 100)*100
 
@@ -211,7 +216,9 @@ async def yandex_public_scenario(distance, duration):
     if not result:
         return {}
     rates, expiry, checked = result
-    return {"price": yandex_scenario_price(distance, duration, rates),
-            "type": "estimate", "tariff": "Start", "currency": "UZS",
+    complete = rates[0] is not None and rates[1] is not None
+    return {"price": yandex_scenario_price(distance, duration, rates) if complete else None,
+            "type": "estimate" if complete else "tariff_only", "tariff": "Start", "currency": "UZS",
+            "minimum": rates[2], "perKm": rates[3], "perMinute": rates[4],
             "source": YANDEX_TARIFF_SOURCE, "checkedDate": checked.isoformat(),
             "validBefore": expiry.isoformat()}

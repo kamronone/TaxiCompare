@@ -66,3 +66,28 @@ def test_uklon_class_selection(monkeypatch):
     assert result["price"] == 21000
     assert result["tariff"] == "Comfort"
     assert asyncio.run(providers.uklon_scenario(5,"unknown")) == {}
+
+
+def test_public_yandex_missing_allowance(monkeypatch):
+    from backend import providers
+    html = "<p>Минимальная стоимость — не более 4600 сум</p><p>Далее по городу — не более 1050 сум/км,не более 500 сум/мин</p><p>Тариф действителен до 04.08.2026.</p>"
+    rates, expiry = providers.parse_yandex_tariff(html)
+    assert rates == (None,None,4600,1050,500)
+    assert expiry == date(2026,8,4)
+    with pytest.raises(ValueError):
+        providers.yandex_scenario_price(5,10,rates)
+    async def current_rates():
+        return rates, date(2026,12,5), date(2026,11,30)
+    monkeypatch.setattr(providers,"yandex_rates",current_rates)
+    result = asyncio.run(providers.yandex_public_scenario(5,10))
+    assert result["type"] == "tariff_only"
+    assert result["price"] is None
+    assert result["perKm"] == 1050
+
+
+def test_expired_yandex_and_no_unverified_snapshot(monkeypatch):
+    from backend import providers
+    monkeypatch.delenv("YANDEX_PUBLIC_FETCH_ENABLED",raising=False)
+    monkeypatch.setattr(providers,"tashkent_today",lambda:date(2026,11,30))
+    monkeypatch.setattr(providers,"_yandex_cache",((3,1,4600,1050,500),date(2026,8,4),date(2026,11,30)))
+    assert asyncio.run(providers.yandex_rates()) is None

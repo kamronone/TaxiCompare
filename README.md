@@ -46,13 +46,13 @@ Frontend: Vercel с **Root Directory** `frontend`, framework Vite, command `npm 
 - Не сравнивать условные сценарии с прогнозами операторов как эквивалентные цены. Перед публикацией проверить реальный HTML, разрешения, мобильные ссылки, API, тесты и Preview.
 
 ## Personal mode
-- Yandex Start: optional published city-rate scenario, based on included 1 km / 3 minutes and subsequent distance/time rates. Snapshot valid before 01.12.2026 only; expires automatically. `YANDEX_PUBLIC_FETCH_ENABLED=1` enables low-frequency refresh after verifying applicable terms. No dynamic quotes without approved API access. No automated orders.
+- Yandex Start: optional published city-rate scenario, based on included 1 km / 3 minutes and subsequent distance/time rates. The previous hardcoded snapshot was removed because the available source did not substantiate its validity and included allowance. Only a validated, unexpired page or approved API can supply rates. `YANDEX_PUBLIC_FETCH_ENABLED=1` enables low-frequency refresh after verifying applicable terms. No dynamic quotes without approved API access. No automated orders.
 - Uklon: previous scenario unchanged. MyTaxi: no confirmed public passenger rates.
 - Enter prices seen personally in the apps for the same route and class. Prices stay in React state only; reset on route change or recalculation. Lowest entered price is highlighted separately from modeled estimates.
 - No accounts or database required. The GitHub repository is public at present; personal mode is not authentication. Keep deployment protected before personal use. Route coordinates are sent to the routing service when comparing. 
 
 ## Personal mode reliability
-- Tariff dates are evaluated in Tashkent local time. Yandex source points to the explicit Start tariff page; the 01.12.2026 boundary is conservative. No stale snapshot is used after expiration.
+- Tariff dates are evaluated in Tashkent local time. Yandex source points to the explicit Start tariff page; expired tariff pages are rejected. No stale snapshot is used after expiration.
 - Uklon class selector supports Lite, Standard, Comfort, Business. Yandex remains Start; compare observed prices only for comparable classes.
 - Local Vite proxy sends /api to 127.0.0.1:8000. Optional VITE_API_BASE can override for a separate API; configure explicit CORS_ORIGINS accordingly. Production rewrite still uses the previous API project and must be verified before deployment. No automatic scraping or partner API requests are enabled by default.
 
@@ -65,3 +65,7 @@ Frontend: Vercel с **Root Directory** `frontend`, framework Vite, command `npm 
 - Manifest and PNG home-screen icons are available. On iPhone, use Safari Share → Add to Home Screen. No offline service worker: API, map tiles and authenticated HTML are not cached by the application.
 - Preview package: copy `frontend/` contents to deployment root, `backend/` as a sibling directory, `backend/requirements.txt` to root `requirements.txt`, `deploy/preview-vercel.json` to root `vercel.json`, and `deploy/preview_api.py` as `api/health.py`, `api/places.py`, `api/compare.py`. Each endpoint imports the same ASGI app. This removes the old cross-deployment proxy in the preview package. Keep Vercel Authentication on for Preview; do not configure bypass secrets or expose personal data. Frontend build runs history tests first.
 - No claims of offline route support or live operator prices; automatic tariff fetch stays opt-in.
+
+## Source verification 2026-11-30
+- The accessible indexed Yandex Start page lists expiry 04.08.2026 (the generic tariff page 11.08.2026). Neither establishes a current quote. Removed the unsupported November snapshot. Parse the minimum and subsequent rates even if included allowances are absent, but show only the published rates in that case, not a route estimate. Test fixture dates and numbers are synthetic parser inputs, not current tariffs.
+- Uklon published rates remain dated 16.11.2026; automated fetch still disabled pending terms verification. MyTaxi passenger rate source remains unverified (site returned HTTP 403); do not bypass it or apply business tariffs to private passengers.
