@@ -55,3 +55,8 @@ Frontend: Vercel с **Root Directory** `frontend`, framework Vite, command `npm 
 - Tariff dates are evaluated in Tashkent local time. Yandex source points to the explicit Start tariff page; the 01.12.2026 boundary is conservative. No stale snapshot is used after expiration.
 - Uklon class selector supports Lite, Standard, Comfort, Business. Yandex remains Start; compare observed prices only for comparable classes.
 - Local Vite proxy sends /api to 127.0.0.1:8000. Optional VITE_API_BASE can override for a separate API; configure explicit CORS_ORIGINS accordingly. Production rewrite still uses the previous API project and must be verified before deployment. No automatic scraping or partner API requests are enabled by default.
+
+## Local observation history
+- Explicitly save manually observed prices, route and class in localStorage (maximum 200). No server upload or account. Browser storage is not encrypted; clearing it deletes history. No automatic trip tracking.
+- Historical median uses the same direction, rounded coordinates (~100 m), provider, class and four-hour Tashkent time group, previous 30 days, one latest observation per day, minimum three different days. It is descriptive history, not a live price or a guaranteed forecast.
+- Base-class cheapest badge is limited to manually entered base classes; service classes are not guaranteed equivalent. Node 22: `cd frontend && npm run test:history`.
