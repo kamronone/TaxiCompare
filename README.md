@@ -69,3 +69,8 @@ Frontend: Vercel с **Root Directory** `frontend`, framework Vite, command `npm 
 ## Source verification 2026-11-30
 - The accessible indexed Yandex Start page lists expiry 04.08.2026 (the generic tariff page 11.08.2026). Neither establishes a current quote. Removed the unsupported November snapshot. Parse the minimum and subsequent rates even if included allowances are absent, but show only the published rates in that case, not a route estimate. Test fixture dates and numbers are synthetic parser inputs, not current tariffs.
 - Uklon published rates remain dated 16.11.2026; automated fetch still disabled pending terms verification. MyTaxi passenger rate source remains unverified (site returned HTTP 403); do not bypass it or apply business tariffs to private passengers.
+
+## Personal favorites / 0.7
+- Save home or work from the currently selected A/B point, load either into the selected field, or load home-to-work / reverse in one tap. Save up to 12 named routes. Same names replace the previous entry. Coordinates validated to supported Tashkent bounds.
+- Favorite addresses stay in browser localStorage without encryption and can be removed individually. Coordinates are sent to routing services only when calculating a route (or displayed on the map); no server favorites storage. No preselected demo route at startup. Map jump and compact mobile controls are included.
+- Node tests for favorites run together with history tests via npm run test:history. Mobile behavior requires real-device verification.
