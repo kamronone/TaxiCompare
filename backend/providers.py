@@ -130,3 +130,70 @@ async def yandex_quote(a, b):
             return parse_yandex(response.json())
     except (httpx.HTTPError, ValueError, TypeError):
         return {}
+
+
+YANDEX_TARIFF_SOURCE = "https://taxi.yandex.uz/ru_uz/tashkent/tariff/"
+_yandex_cache = None
+_yandex_retry_at = 0.0
+_yandex_lock = asyncio.Lock()
+
+
+def parse_yandex_tariff(html):
+    parser = PageText()
+    parser.feed(html)
+    text = " ".join(" ".join(parser.parts).split())
+    included = re.search(r"Минимальная стоимость\s*\(включено\s*(\d+)\s*мин\s*и\s*(\d+)\s*км\)\s*[—–-]\s*([\d ]+)\s*сум", text, re.I)
+    rates = re.search(r"Далее по городу\s*[—–-]\s*не более\s*([\d ]+)\s*сум/км\s*,\s*не более\s*([\d ]+)\s*сум/мин", text, re.I)
+    expiry = re.search(r"Тариф действителен до\s*(\d{2}\.\d{2}\.\d{4})", text, re.I)
+    if not (included and rates and expiry):
+        raise ValueError("Unexpected Yandex tariff page")
+    values = tuple(int(s.replace(" ", "")) for s in (*included.groups(), *rates.groups()))
+    if not all(0 < v <= 1000000 for v in values):
+        raise ValueError("Invalid rates")
+    return values, datetime.strptime(expiry[1], "%d.%m.%Y").date()
+
+
+async def yandex_rates():
+    global _yandex_cache, _yandex_retry_at
+    today = datetime.now(timezone.utc).date()
+    if os.getenv("YANDEX_PUBLIC_FETCH_ENABLED") == "1":
+        async with _yandex_lock:
+            if time.monotonic() >= _yandex_retry_at:
+                _yandex_retry_at = time.monotonic() + 300
+                try:
+                    async with httpx.AsyncClient(timeout=4, follow_redirects=False,
+                        headers={"User-Agent": "TaxiCompareUZ/0.3 (https://github.com/kamronone/TaxiCompare)"}) as client:
+                        response = await client.get(YANDEX_TARIFF_SOURCE)
+                        response.raise_for_status()
+                        if len(response.content) > 2000000:
+                            raise ValueError("Unexpected page size")
+                        values, expiry = parse_yandex_tariff(response.text)
+                    if expiry > today:
+                        _yandex_cache = (values, expiry, today)
+                        _yandex_retry_at = time.monotonic() + 3600
+                except (ValueError, httpx.HTTPError):
+                    pass
+    if _yandex_cache and today < _yandex_cache[1] and 0 <= (today - _yandex_cache[2]).days <= 1:
+        return _yandex_cache
+    if date(2026, 11, 30) <= today < date(2026, 12, 1):
+        return (3, 1, 4600, 1050, 500), date(2026, 12, 1), date(2026, 11, 30)
+    return None
+
+
+def yandex_scenario_price(distance, duration, rates):
+    if not all(math.isfinite(v) and v > 0 for v in (distance, duration)):
+        raise ValueError("Invalid route metrics")
+    minutes, km, minimum, per_km, per_minute = rates
+    return math.ceil((minimum + max(0, distance - km)*per_km +
+                      max(0, duration - minutes)*per_minute) / 100)*100
+
+
+async def yandex_public_scenario(distance, duration):
+    result = await yandex_rates()
+    if not result:
+        return {}
+    rates, expiry, checked = result
+    return {"price": yandex_scenario_price(distance, duration, rates),
+            "type": "estimate", "tariff": "Start", "currency": "UZS",
+            "source": YANDEX_TARIFF_SOURCE, "checkedDate": checked.isoformat(),
+            "validBefore": expiry.isoformat()}

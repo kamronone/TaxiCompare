@@ -36,3 +36,15 @@ def test_yandex_disabled_without_permission(monkeypatch):
     monkeypatch.setenv("YANDEX_TAXI_API_KEY","test")
     monkeypatch.setenv("YANDEX_TAXI_CLID","test")
     assert asyncio.run(yandex_quote(None,None)) == {}
+
+
+def test_yandex_public_tariff():
+    from backend.providers import parse_yandex_tariff, yandex_scenario_price
+    html = "<p>Минимальная стоимость (включено 3 мин и 1 км) — 4600 сум</p><p>Далее по городу — не более 1050 сум/км,не более 500 сум/мин</p><p>Тариф действителен до 01.12.2026.</p>"
+    rates, expires = parse_yandex_tariff(html)
+    assert rates == (3, 1, 4600, 1050, 500)
+    assert expires == date(2026,12,1)
+    assert yandex_scenario_price(1, 2, rates) == 4600
+    assert yandex_scenario_price(5, 10, rates) == 12300
+    with pytest.raises(ValueError):
+        parse_yandex_tariff("<html>Access denied</html>")

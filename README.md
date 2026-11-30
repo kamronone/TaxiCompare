@@ -44,3 +44,9 @@ Frontend: Vercel с **Root Directory** `frontend`, framework Vite, command `npm 
 - Yandex: `YANDEX_COMPARISON_APPROVED=1`, `YANDEX_TAXI_API_KEY`, `YANDEX_TAXI_CLID` только после разрешения оператора на агрегатор. Без них запросы не выполняются. Ключ передаётся в заголовке серверного запроса, не в frontend. Прогноз эконом-класса принимается только в UZS. ETA в минутах.
 - MyTaxi: ссылка на сервис, цена недоступна. Нет выдуманных данных.
 - Не сравнивать условные сценарии с прогнозами операторов как эквивалентные цены. Перед публикацией проверить реальный HTML, разрешения, мобильные ссылки, API, тесты и Preview.
+
+## Personal mode
+- Yandex Start: optional published city-rate scenario, based on included 1 km / 3 minutes and subsequent distance/time rates. Snapshot valid before 01.12.2026 only; expires automatically. `YANDEX_PUBLIC_FETCH_ENABLED=1` enables low-frequency refresh after verifying applicable terms. No dynamic quotes without approved API access. No automated orders.
+- Uklon: previous scenario unchanged. MyTaxi: no confirmed public passenger rates.
+- Enter prices seen personally in the apps for the same route and class. Prices stay in React state only; reset on route change or recalculation. Lowest entered price is highlighted separately from modeled estimates.
+- No accounts or database required. The GitHub repository is public at present; personal mode is not authentication. Keep deployment protected before personal use. Route coordinates are sent to the routing service when comparing. 

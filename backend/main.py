@@ -5,7 +5,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from backend.providers import uklon_scenario, yandex_quote
+from backend.providers import uklon_scenario, yandex_quote, yandex_public_scenario
 
 app = FastAPI(title="TaxiCompare UZ API", version="0.1.0")
 origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
@@ -81,7 +81,12 @@ async def compare(payload: RouteRequest):
         city_route = all(69.05 <= p[0] <= 69.55 and 41.15 <= p[1] <= 41.45 for p in route["geometry"]["coordinates"])
         async def urban_quote():
             return await uklon_scenario(distance) if city_route and distance > 0 else {}
-        yandex, uklon = await asyncio.gather(yandex_quote(a,b), urban_quote())
+        async def yandex_or_public():
+            quote = await yandex_quote(a,b)
+            if quote or not city_route or distance <= 0 or route['duration'] <= 0:
+                return quote
+            return await yandex_public_scenario(distance, route['duration']/60)
+        yandex, uklon = await asyncio.gather(yandex_or_public(), urban_quote())
         providers[0].update(yandex)
         providers[1].update(uklon)
         return {"distance_km":round(distance,2),"duration_min":round(route["duration"]/60,1),"geometry":[[p[1],p[0]] for p in route["geometry"]["coordinates"]],"quotes":providers,"demo":True}
