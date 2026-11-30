@@ -90,7 +90,7 @@ function App(){
  function locate(){navigator.geolocation?.getCurrentPosition(p=>{setA({lat:p.coords.latitude,lon:p.coords.longitude,label:lang==="ru"?"Моё местоположение":"Mening joylashuvim"});setRoute(null);},()=>setError("Нет доступа к геолокации"),{enableHighAccuracy:true,timeout:10000});}
  return <div className="app">
  <header><div className="logo"><span>🚕</span> TaxiCompare <b>UZ</b></div><div className="header-right"><span>📍 Tashkent</span><button onClick={()=>setLang(lang==="ru"?"uz":"ru")}>{lang==="ru"?"UZ":"RU"}</button></div></header>
- <main><section className="sidebar"><p className="eyebrow">TAXICOMPARE UZ · MVP</p><h1>{labels.title}</h1><p className="subtitle">{labels.subtitle}</p>
+ <main><section className="sidebar"><p className="eyebrow">TAXICOMPARE PERSONAL</p><h1>{labels.title}</h1><p className="subtitle">{labels.subtitle}</p>
  <div className="route-form">
  <button className={target==="a"?"selected":""} onClick={()=>{setTarget("a");setEditing(true);setResults([]);}}><span className="point a"/> <span><small>{labels.from}</small><strong>{a?.label||"Выберите точку"}</strong></span></button>
  <button className={target==="b"?"selected":""} onClick={()=>{setTarget("b");setEditing(true);setResults([]);}}><span className="point b"/> <span><small>{labels.to}</small><strong>{b?.label||"Выберите точку"}</strong></span></button>
@@ -112,6 +112,6 @@ function App(){
  {route&&<Polyline positions={route.geometry} pathOptions={{color:"#197aee",weight:5}}/>}
  <ClickMap pick={(lat,lon)=>select({lat,lon,label:`📍 ${lat.toFixed(4)}, ${lon.toFixed(4)}`})}/><View a={a} b={b}/>
  </MapContainer><div className="map-hint">{labels.map} {target.toUpperCase()}</div></section></main>
- <footer>TaxiCompare UZ · MVP 0.1 · © OpenStreetMap contributors</footer></div>;
+ <footer>TaxiCompare Personal · 0.5 · © OpenStreetMap contributors</footer></div>;
 }
 createRoot(document.getElementById("root")!).render(<App/>);

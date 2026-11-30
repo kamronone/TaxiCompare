@@ -60,3 +60,8 @@ Frontend: Vercel с **Root Directory** `frontend`, framework Vite, command `npm 
 - Explicitly save manually observed prices, route and class in localStorage (maximum 200). No server upload or account. Browser storage is not encrypted; clearing it deletes history. No automatic trip tracking.
 - Historical median uses the same direction, rounded coordinates (~100 m), provider, class and four-hour Tashkent time group, previous 30 days, one latest observation per day, minimum three different days. It is descriptive history, not a live price or a guaranteed forecast.
 - Base-class cheapest badge is limited to manually entered base classes; service classes are not guaranteed equivalent. Node 22: `cd frontend && npm run test:history`.
+
+## Protected personal preview / PWA
+- Manifest and PNG home-screen icons are available. On iPhone, use Safari Share → Add to Home Screen. No offline service worker: API, map tiles and authenticated HTML are not cached by the application.
+- Preview package: copy `frontend/` contents to deployment root, `backend/` as a sibling directory, `backend/requirements.txt` to root `requirements.txt`, `deploy/preview-vercel.json` to root `vercel.json`, and `deploy/preview_api.py` as `api/health.py`, `api/places.py`, `api/compare.py`. Each endpoint imports the same ASGI app. This removes the old cross-deployment proxy in the preview package. Keep Vercel Authentication on for Preview; do not configure bypass secrets or expose personal data. Frontend build runs history tests first.
+- No claims of offline route support or live operator prices; automatic tariff fetch stays opt-in.
