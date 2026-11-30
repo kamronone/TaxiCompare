@@ -5,6 +5,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from backend.providers import uklon_scenario, yandex_quote
 
 app = FastAPI(title="TaxiCompare UZ API", version="0.1.0")
 origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
@@ -75,6 +76,14 @@ async def compare(payload: RouteRequest):
         if result.get("code")!="Ok" or not result.get("routes"):
             raise HTTPException(422,"Маршрут не найден")
         route=result["routes"][0]
-        return {"distance_km":round(route["distance"]/1000,2),"duration_min":round(route["duration"]/60,1),"geometry":[[p[1],p[0]] for p in route["geometry"]["coordinates"]],"quotes":providers,"demo":True}
+        distance = route["distance"] / 1000
+        # Only show the simplified urban tariff scenario for routes within the prototype city bounds.
+        city_route = all(69.05 <= p[0] <= 69.55 and 41.15 <= p[1] <= 41.45 for p in route["geometry"]["coordinates"])
+        async def urban_quote():
+            return await uklon_scenario(distance) if city_route and distance > 0 else {}
+        yandex, uklon = await asyncio.gather(yandex_quote(a,b), urban_quote())
+        providers[0].update(yandex)
+        providers[1].update(uklon)
+        return {"distance_km":round(distance,2),"duration_min":round(route["duration"]/60,1),"geometry":[[p[1],p[0]] for p in route["geometry"]["coordinates"]],"quotes":providers,"demo":True}
     except httpx.HTTPError:
         raise HTTPException(503,"Сервис маршрутизации временно недоступен.")

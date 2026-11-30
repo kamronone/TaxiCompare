@@ -6,7 +6,7 @@ import "leaflet/dist/leaflet.css";
 import "./style.css";
 
 type Point = {lat:number;lon:number;label:string};
-type Quote = {id:string;name:string;price:number|null;eta:number|null;type:string;url:string;routePrefilled:boolean};
+type Quote = {id:string;name:string;price:number|null;eta:number|null;type:string;url:string;routePrefilled:boolean;tariff?:string;source?:string;checkedDate?:string;effectiveDate?:string;minimum?:number;perKm?:number};
 type Route = {distance_km:number|null;duration_min:number|null;geometry:[number,number][];quotes:Quote[];offline?:boolean};
 const places:Point[] = [
  {lat:41.3111,lon:69.2797,label:"Сквер Амира Темура"},
@@ -50,9 +50,9 @@ function App(){
  const [error,setError]=React.useState("");
  const [lang,setLang]=React.useState<"ru"|"uz">("ru");
  const labels=lang==="ru"?{
- title:"Один маршрут. Лучший выбор.",subtitle:"Сравните варианты такси для поездки по Ташкенту.",from:"Откуда",to:"Куда",locate:"Моё местоположение",compare:"Сравнить такси",refresh:"Обновить",search:"Найти адрес",map:"Нажмите на карту для выбора точки",noPrice:"Цена пока недоступна",open:"Открыть сервис",openRoute:"Проверить цену и заказать",notice:"Актуальные цены операторов пока не подключены. Проверяйте цену в приложении перед заказом.",manual:"Маршрут потребуется ввести самостоятельно."
+ title:"Один маршрут. Лучший выбор.",subtitle:"Сравните варианты такси для поездки по Ташкенту.",from:"Откуда",to:"Куда",locate:"Моё местоположение",compare:"Сравнить такси",refresh:"Обновить",search:"Найти адрес",map:"Нажмите на карту для выбора точки",noPrice:"Цена пока недоступна",open:"Открыть сервис",openRoute:"Проверить цену и заказать",notice:"Ориентировочные расчёты не являются ценой заказа. Проверяйте стоимость в приложении.",manual:"Маршрут потребуется ввести самостоятельно."
  }:{
- title:"Bitta yo‘nalish. Eng yaxshi tanlov.",subtitle:"Toshkent bo‘ylab taksi xizmatlarini bir joyda ko‘ring.",from:"Qayerdan",to:"Qayerga",locate:"Mening joylashuvim",compare:"Taksilarni solishtirish",refresh:"Yangilash",search:"Manzilni izlash",map:"Nuqtani belgilash uchun xaritaga bosing",noPrice:"Narx hozircha mavjud emas",open:"Xizmatni ochish",openRoute:"Narxni tekshirish va buyurtma berish",notice:"Hozircha operatorlarning haqiqiy narxlari ulanmagan. Buyurtmadan oldin narxni tekshiring.",manual:"Yo‘nalishni xizmatda qaytadan kiritish kerak."
+ title:"Bitta yo‘nalish. Eng yaxshi tanlov.",subtitle:"Toshkent bo‘ylab taksi xizmatlarini bir joyda ko‘ring.",from:"Qayerdan",to:"Qayerga",locate:"Mening joylashuvim",compare:"Taksilarni solishtirish",refresh:"Yangilash",search:"Manzilni izlash",map:"Nuqtani belgilash uchun xaritaga bosing",noPrice:"Narx hozircha mavjud emas",open:"Xizmatni ochish",openRoute:"Narxni tekshirish va buyurtma berish",notice:"Taxminiy hisob buyurtma narxi emas. Buyurtmadan oldin ilovada narxni tekshiring.",manual:"Yo‘nalishni xizmatda qaytadan kiritish kerak."
  };
  function select(p:Point){target==="a"?setA(p):setB(p);setRoute(null);setEditing(false);setResults([]);}
  async function find(){if(search.trim().length<3)return;setBusy(true);setError("");try{const data=await request<{results:Point[]}>(`/api/places?q=${encodeURIComponent(search.trim())}`);setResults(data.results);if(!data.results.length)setError("Адрес не найден");}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
@@ -71,7 +71,7 @@ function App(){
  <button className="main-button" disabled={!a||!b||busy} onClick={compare}>{busy?"Загрузка…":route?labels.refresh:labels.compare} →</button>
  {error&&<p className="error" role="alert">{error}</p>}
  {route&&<div className="comparison"><div className="summary"><small>МАРШРУТ</small><h2>{route.offline || route.distance_km==null || route.duration_min==null ? (lang==="ru"?"Расстояние пока недоступно":"Masofa hozircha mavjud emas") : `${route.distance_km.toFixed(1)} км · ~${Math.round(route.duration_min)} мин`}</h2></div>
- {route.quotes.map(q=><article key={q.id}><div className="operator"><span className="operator-icon">{q.name[0]}</span><div><strong>{q.name}</strong><small>{q.price==null?labels.noPrice:new Intl.NumberFormat("ru-RU").format(q.price)+" сум"}</small></div></div><a href={q.url} target="_blank" rel="noopener noreferrer">{q.routePrefilled?labels.openRoute:labels.open} ↗</a>{!q.routePrefilled&&<small>{labels.manual}</small>}</article>)}
+ {route.quotes.map(q=><article key={q.id}><div className="operator"><span className="operator-icon">{q.name[0]}</span><div><strong>{q.name}</strong><small>{q.price==null?labels.noPrice:"≈ "+new Intl.NumberFormat(lang==="ru"?"ru-RU":"uz-UZ").format(q.price)+(lang==="ru"?" сум":" so‘m")}</small>{q.price!=null&&<><small>{q.tariff} · {q.type==="operator_quote"?(lang==="ru"?"Прогноз оператора":"Operator prognozi"):(lang==="ru"?"Условный городской расчёт":"Shartli shahar hisobi")}</small>{q.eta!=null&&<small>{lang==="ru"?"Подача":"Yetib kelish"}: ~{q.eta} {lang==="ru"?"мин":"daq"}</small>}{q.type==="estimate"&&<small>{lang==="ru"?"Минимум + км × тариф; без спроса, ожидания и скидок. Не цена заказа.":"Minimum + km × tarif; talab, kutish va chegirmalarsiz. Buyurtma narxi emas."} {q.checkedDate}</small>}{q.type==="operator_quote"&&<small>{lang==="ru"?"Цена может отличаться в зависимости от спроса и наличия машин.":"Narx talab va bo‘sh mashinalarga qarab farq qilishi mumkin."}</small>}{q.source&&<small><a href={q.source} target="_blank" rel="noopener noreferrer">{lang==="ru"?"Источник":"Manba"}</a></small>}</>}</div></div><a href={q.url} target="_blank" rel="noopener noreferrer">{q.routePrefilled?labels.openRoute:labels.open} ↗</a>{!q.routePrefilled&&<small>{labels.manual}</small>}</article>)}
  <div className="notice">ⓘ {labels.notice}</div></div>}
  <p className="privacy">🔒 Без регистрации · Никаких автоматических заказов</p>
  </section>
